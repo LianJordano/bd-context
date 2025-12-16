@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL Context Suite: Ultimate & Robust</title>
+    <style>
+        :root { 
+            --bg: #0f172a; --card: #1e293b; --card-hover: #334155; 
+            --text: #f1f5f9; --text-dim: #94a3b8; 
+            --primary: #6366f1; --accent: #8b5cf6; 
+            --success: #10b981; --warning: #f59e0b; --pk: #fbbf24; --fk: #3b82f6; --idx: #10b981;
+        }
+        * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--card-hover) var(--bg); }
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); margin: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+        
+        /* --- Header --- */
+        header { 
+            padding: 15px 25px; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid #334155; 
+            display: flex; justify-content: space-between; align-items: center; 
+        }
+        h1 { margin: 0; font-size: 1.3rem; font-weight: 800; background: linear-gradient(to right, var(--primary), var(--accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        
+        /* --- Drag & Drop --- */
+        #dropOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(15, 23, 42, 0.98); z-index: 999; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.3s;
+        }
+        #dropOverlay.hidden { display: none; }
+        .dashed-box { border: 4px dashed var(--primary); padding: 40px; border-radius: 20px; text-align: center; }
+        .upload-btn { background: var(--primary); color: white; padding: 12px 30px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer; margin-top: 20px; font-size: 1rem; }
+        .upload-btn:hover { filter: brightness(1.1); }
+
+        /* --- Layout --- */
+        .main-container { display: flex; flex: 1; overflow: hidden; }
+        
+        /* Sidebar */
+        .sidebar { width: 320px; border-right: 1px solid #334155; display: flex; flex-direction: column; background: var(--card); }
+        .search-box { padding: 15px; border-bottom: 1px solid #334155; }
+        .search-box input { width: 100%; background: var(--bg); border: 1px solid #475569; color: white; padding: 10px; border-radius: 6px; outline: none; }
+        .table-list { flex: 1; overflow-y: auto; padding: 10px; }
+        .table-item { 
+            padding: 10px; margin-bottom: 4px; border-radius: 6px; cursor: pointer; 
+            display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; color: var(--text-dim);
+            border: 1px solid transparent;
+        }
+        .table-item:hover { background: var(--card-hover); color: white; border-color: #475569; }
+        .table-item.active { background: var(--primary); color: white; border-color: var(--accent); }
+        .badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; background: rgba(0,0,0,0.3); font-weight: bold; }
+
+        /* Content */
+        .content { flex: 1; display: flex; flex-direction: column; background: var(--bg); position: relative; }
+        .tabs { display: flex; border-bottom: 1px solid #334155; background: var(--card); }
+        .tab { padding: 15px 25px; cursor: pointer; color: var(--text-dim); font-weight: 500; border-bottom: 3px solid transparent; }
+        .tab:hover { color: white; }
+        .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+        .view-panel { flex: 1; overflow: hidden; display: none; padding: 0; } /* Padding removed for editor */
+        .view-panel.active { display: flex; flex-direction: column; }
+
+        /* Editors & Viewers */
+        .editor-wrapper { padding: 20px; height: 100%; display: flex; flex-direction: column; gap: 10px; }
+        textarea { 
+            flex: 1; background: #0b1120; border: 1px solid #334155; border-radius: 8px; 
+            color: #e2e8f0; font-family: 'Consolas', 'Monaco', monospace; padding: 20px; resize: none; font-size: 13px; outline: none; line-height: 1.5;
+        }
+
+        /* Explorer Grid */
+        .explorer-container { padding: 20px; height: 100%; overflow: hidden; }
+        .explorer-grid { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 20px; height: 100%; }
+        .col-panel { background: var(--card); border-radius: 12px; padding: 0; display: flex; flex-direction: column; border: 1px solid #334155; overflow: hidden; }
+        .panel-header { padding: 15px; background: rgba(0,0,0,0.2); border-bottom: 1px solid #334155; font-weight: bold; color: var(--text-dim); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 1px; }
+        .panel-body { padding: 15px; overflow-y: auto; flex: 1; }
+
+        /* Relation Cards */
+        .rel-card { 
+            background: #0f172a; border: 1px solid #334155; padding: 12px; margin-bottom: 10px; 
+            border-radius: 8px; font-size: 0.9rem; cursor: pointer; transition: all 0.2s;
+        }
+        .rel-card:hover { border-color: var(--primary); transform: translateX(4px); }
+        .rel-card strong { display: block; margin-bottom: 4px; color: #fff; }
+        .rel-card span { font-size: 0.8rem; color: #64748b; }
+        
+        /* Table Detail Rows */
+        .field-row { display: flex; padding: 10px 0; border-bottom: 1px solid #334155; font-family: monospace; font-size: 0.9rem; align-items: center; }
+        .field-row:last-child { border-bottom: none; }
+        .f-icon { width: 30px; text-align: center; font-size: 1rem; }
+        .f-name { flex: 1; color: #e2e8f0; font-weight: 500; }
+        .f-type { color: #94a3b8; margin-right: 15px; font-size: 0.85rem; }
+        .f-tags { display: flex; gap: 5px; }
+        .tag { padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; text-transform: uppercase; }
+        .tag.pk { background: rgba(251, 191, 36, 0.15); color: var(--pk); border: 1px solid rgba(251, 191, 36, 0.3); }
+        .tag.fk { background: rgba(59, 130, 246, 0.15); color: var(--fk); border: 1px solid rgba(59, 130, 246, 0.3); }
+        .tag.idx { background: rgba(16, 185, 129, 0.15); color: var(--idx); border: 1px solid rgba(16, 185, 129, 0.3); }
+
+        /* Progress & States */
+        #progressWrap { height: 4px; background: #334155; width: 100%; position: absolute; bottom: 0; left: 0; display: none; }
+        #progressBar { height: 100%; background: var(--success); width: 0%; transition: width 0.1s; }
+        .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-dim); text-align: center; padding: 20px; }
+        .controls { display: flex; gap: 10px; margin-top: 10px; justify-content: flex-end; }
+        
+        button { background: var(--primary); color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+        button.secondary { background: transparent; border: 1px solid #475569; }
+        button.secondary:hover { background: #334155; }
+    </style>
+</head>
+<body>
+
+    <!-- Overlay de Carga -->
+    <div id="dropOverlay">
+        <div class="dashed-box">
+            <h2 style="font-size: 2rem; margin-bottom: 10px;">📁 Sube tu Base de Datos</h2>
+            <p style="color: #94a3b8; max-width: 400px; margin: 0 auto;">Arrastra archivos .SQL (Soporta archivos gigantes).<br>El análisis se hace 100% en tu navegador.</p>
+            <input type="file" id="fileInput" accept=".sql,.txt" style="display:none">
+            <button class="upload-btn" onclick="document.getElementById('fileInput').click()">Seleccionar Archivo</button>
+            <div id="statusText" style="margin-top: 20px; color: var(--primary); min-height: 24px;"></div>
+        </div>
+    </div>
+
+    <header>
+        <div style="display:flex; align-items:center; gap:15px;">
+            <h1>SQL Context Suite</h1>
+            <span id="statsBadge" class="badge" style="font-size: 0.85rem; padding: 5px 10px; display:none;">0 Tablas</span>
+        </div>
+        <button class="secondary" onclick="resetApp()">Reiniciar</button>
+    </header>
+
+    <div class="main-container">
+        <!-- Barra Lateral -->
+        <div class="sidebar">
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="Filtrar tablas..." disabled>
+            </div>
+            <div class="table-list" id="tableList">
+                <div style="padding: 30px; text-align: center; color: #64748b;">
+                    Esperando archivo...
+                </div>
+            </div>
+        </div>
+
+        <!-- Contenido Principal -->
+        <div class="content">
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('prompt')">📝 Prompt IA</div>
+                <div class="tab" onclick="switchTab('explorer')">🔍 Explorador Visual</div>
+                <div class="tab" onclick="switchTab('mermaid')">📊 Diagrama</div>
+            </div>
+
+            <!-- Panel Prompt -->
+            <div id="view-prompt" class="view-panel active">
+                <div class="editor-wrapper">
+                    <div style="display:flex; justify-content:space-between; color: var(--text-dim); font-size: 0.9rem;">
+                        <span>Copia esto en ChatGPT / Claude / DeepSeek:</span>
+                        <label><input type="checkbox" id="minifiedCheck" checked> Minificar (Ahorra Tokens)</label>
+                    </div>
+                    <textarea id="promptOutput" readonly placeholder="El resultado aparecerá aquí..."></textarea>
+                    <div class="controls">
+                        <button onclick="copyToClipboard('promptOutput')">Copiar al Portapapeles</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Explorador -->
+            <div id="view-explorer" class="view-panel">
+                <div class="explorer-container">
+                    <div id="explorerEmpty" class="empty-state">
+                        <div style="font-size: 4rem; margin-bottom: 20px; opacity: 0.5;">🔍</div>
+                        <h3>Selecciona una tabla</h3>
+                        <p>Haz clic en una tabla de la barra lateral izquierda para ver<br>sus columnas y relaciones (padres e hijos).</p>
+                    </div>
+                    <div id="explorerGrid" class="explorer-grid" style="display:none;">
+                        <!-- Columna Izquierda: Padres -->
+                        <div class="col-panel">
+                            <div class="panel-header">Tablas Padre (FKs Salientes)</div>
+                            <div class="panel-body" id="parentsList"></div>
+                        </div>
+                        
+                        <!-- Columna Central: Detalle -->
+                        <div class="col-panel" style="border-color: var(--primary); background: #161e2e;">
+                            <div class="panel-header" id="detailTitle" style="color:white; font-size:1rem;">DETALLE</div>
+                            <div class="panel-body" id="tableDetail"></div>
+                        </div>
+
+                        <!-- Columna Derecha: Hijos -->
+                        <div class="col-panel">
+                            <div class="panel-header">Tablas Hijas (FKs Entrantes)</div>
+                            <div class="panel-body" id="childrenList"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Mermaid -->
+            <div id="view-mermaid" class="view-panel">
+                <div class="editor-wrapper">
+                    <div style="color: var(--text-dim);">Código para generar gráficos (Mermaid.js):</div>
+                    <textarea id="mermaidOutput" readonly style="color: #a5b4fc;"></textarea>
+                    <div class="controls">
+                        <button onclick="copyToClipboard('mermaidOutput')">Copiar Código</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra de Progreso -->
+            <div id="progressWrap"><div id="progressBar"></div></div>
+        </div>
+    </div>
+
+<script>
+    // --- ESTADO GLOBAL ---
+    const STATE = {
+        schema: {}, // { table: { columns:[], pks:[], fks:[], indexes:[] } }
+        reverseRelations: {}, // { table: [ {childTable, childCol} ] }
+        deferredRelations: [], // Para procesar ALTER TABLE al final
+        isProcessing: false
+    };
+
+    const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
+
+    // --- ELEMENTOS UI ---
+    const UI = {
+        dropOverlay: document.getElementById('dropOverlay'),
+        fileInput: document.getElementById('fileInput'),
+        statusText: document.getElementById('statusText'),
+        progressBar: document.getElementById('progressBar'),
+        progressWrap: document.getElementById('progressWrap'),
+        tableList: document.getElementById('tableList'),
+        searchInput: document.getElementById('searchInput'),
+        promptOutput: document.getElementById('promptOutput'),
+        mermaidOutput: document.getElementById('mermaidOutput'),
+        explorerGrid: document.getElementById('explorerGrid'),
+        explorerEmpty: document.getElementById('explorerEmpty'),
+        statsBadge: document.getElementById('statsBadge')
+    };
+
+    // --- EVENTOS ---
+    ['dragenter', 'dragover'].forEach(e => document.body.addEventListener(e, ev => { ev.preventDefault(); UI.dropOverlay.classList.remove('hidden'); }));
+    UI.dropOverlay.addEventListener('dragleave', e => { if(e.target === UI.dropOverlay) UI.dropOverlay.classList.add('hidden'); });
+    UI.dropOverlay.addEventListener('drop', e => { e.preventDefault(); if(e.dataTransfer.files.length) processFile(e.dataTransfer.files[0]); });
+    UI.fileInput.addEventListener('change', e => { if(e.target.files.length) processFile(e.target.files[0]); });
+    UI.searchInput.addEventListener('input', e => filterTables(e.target.value));
+    document.getElementById('minifiedCheck').addEventListener('change', renderPrompt);
+
+    // --- LÓGICA DE PROCESAMIENTO (NUEVA Y ROBUSTA) ---
+
+    function resetData() {
+        STATE.schema = {};
+        STATE.reverseRelations = {};
+        STATE.deferredRelations = [];
+        STATE.isProcessing = false;
+        
+        UI.tableList.innerHTML = '';
+        UI.searchInput.value = '';
+        UI.searchInput.disabled = true;
+        UI.promptOutput.value = '';
+        UI.mermaidOutput.value = '';
+        UI.explorerGrid.style.display = 'none';
+        UI.explorerEmpty.style.display = 'flex';
+        UI.statsBadge.style.display = 'none';
+        UI.progressBar.style.width = '0%';
+    }
+
+    async function processFile(file) {
+        if (STATE.isProcessing) return;
+        STATE.isProcessing = true;
+        resetData();
+
+        UI.statusText.textContent = `Leyendo ${formatBytes(file.size)}...`;
+        UI.progressWrap.style.display = 'block';
+
+        const reader = new FileReader();
+        let offset = 0;
+        let buffer = ""; // Buffer para acumular fragmentos de SQL
+        let inTable = false;
+        let currentTableName = "";
+        let tableBodyBuffer = "";
+
+        const readNext = () => {
+            const slice = file.slice(offset, offset + CHUNK_SIZE);
+            reader.readAsText(slice);
+        };
+
+        reader.onload = (e) => {
+            buffer += e.target.result;
+            
+            // Procesamos línea a línea el buffer
+            let lines = buffer.split(/\r?\n/);
+            // Guardamos la última línea si está incompleta (probablemente no termina en \n)
+            buffer = (offset + CHUNK_SIZE < file.size) ? lines.pop() : "";
+
+            for (let line of lines) {
+                line = line.trim();
+                if (!line) continue;
+                if (line.startsWith('--') || line.startsWith('/*') || line.startsWith('INSERT INTO') || line.startsWith('VALUES')) continue;
+
+                // 1. Detectar inicio de tabla (Permisivo: `[dbo].[Table]` o `"public"."Table"` o `Table`)
+                // Regex: CREATE TABLE [IF NOT EXISTS] algo
+                if (!inTable) {
+                    const matchCreate = line.match(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([^\s(]+)/i);
+                    if (matchCreate) {
+                        currentTableName = cleanName(matchCreate[1]);
+                        inTable = true;
+                        STATE.schema[currentTableName] = { columns: [], pks: [], fks: [], indexes: [] };
+                        continue;
+                    }
+                    
+                    // Detectar ALTER TABLE para FKs diferidas
+                    const matchAlter = line.match(/ALTER\s+TABLE\s+([^\s]+)\s+ADD\s+CONSTRAINT.*?FOREIGN\s+KEY\s*\((.*?)\)\s*REFERENCES\s+([^\s]+)\s*\((.*?)\)/i);
+                    if (matchAlter) {
+                        STATE.deferredRelations.push({
+                            from: cleanName(matchAlter[1]),
+                            col: cleanName(matchAlter[2]),
+                            to: cleanName(matchAlter[3]),
+                            refCol: cleanName(matchAlter[4])
+                        });
+                    }
+                }
+
+                // 2. Si estamos dentro de una tabla, acumulamos el cuerpo
+                if (inTable) {
+                    // Si encontramos el final de la tabla );
+                    if (/^\)\s*(?:;|ENGINE)/i.test(line) || line.endsWith(');')) {
+                        parseTableBody(currentTableName, tableBodyBuffer);
+                        inTable = false;
+                        tableBodyBuffer = "";
+                        currentTableName = "";
+                    } else {
+                        // Evitar añadir la línea del CREATE TABLE al buffer del cuerpo si estaba en la misma línea
+                        if (!line.toUpperCase().startsWith('CREATE TABLE')) {
+                            tableBodyBuffer += line + " ";
+                        }
+                    }
+                }
+            }
+
+            offset += CHUNK_SIZE;
+            const pct = Math.min(100, Math.round((offset / file.size) * 100));
+            UI.progressBar.style.width = `${pct}%`;
+
+            if (offset < file.size) {
+                setTimeout(readNext, 0);
+            } else {
+                finishProcessing();
+            }
+        };
+
+        readNext();
+    }
+
+    // Parsea el cuerpo completo de una tabla (separando por comas inteligentemente)
+    function parseTableBody(tableName, bodyString) {
+        // Remover paréntesis externos iniciales si existen
+        bodyString = bodyString.replace(/^\s*\(/, '');
+
+        // Función para dividir por comas respetando paréntesis (ej: DECIMAL(10,2))
+        const parts = splitByComma(bodyString);
+
+        parts.forEach(part => {
+            part = part.trim();
+            if (!part) return;
+
+            // Detectar PK Inline
+            if (/^PRIMARY\s+KEY/i.test(part)) {
+                const match = part.match(/\((.*?)\)/);
+                if (match) STATE.schema[tableName].pks.push(...match[1].split(',').map(cleanName));
+                return;
+            }
+
+            // Detectar FK Inline
+            if (/^CONSTRAINT.*?FOREIGN\s+KEY|^FOREIGN\s+KEY/i.test(part)) {
+                const match = part.match(/FOREIGN\s+KEY\s*\((.*?)\)\s*REFERENCES\s+([^\s]+)\s*\((.*?)\)/i);
+                if (match) {
+                    STATE.schema[tableName].fks.push({
+                        col: cleanName(match[1]),
+                        refTable: cleanName(match[2]),
+                        refCol: cleanName(match[3])
+                    });
+                }
+                return;
+            }
+
+            // Detectar Indices
+            if (/^(?:UNIQUE|FULLTEXT)?\s*(?:KEY|INDEX)/i.test(part)) {
+                const match = part.match(/(?:KEY|INDEX)\s+([^\s(]+)?\s*\((.*?)\)/i);
+                if (match) {
+                    STATE.schema[tableName].indexes.push({
+                        name: cleanName(match[1] || 'idx'),
+                        cols: match[2].split(',').map(cleanName).join(', ')
+                    });
+                }
+                return;
+            }
+
+            // Si no es nada de lo anterior, asumimos que es una COLUMNA
+            // Formato: Nombre Tipo ...
+            // Limpiamos palabras clave iniciales si las hay (como CONSTRAINT sin FK)
+            if (/^CONSTRAINT/i.test(part)) return;
+
+            const spaceIdx = part.indexOf(' ');
+            if (spaceIdx > 0) {
+                const colName = cleanName(part.substring(0, spaceIdx));
+                // El tipo es lo que sigue hasta el siguiente espacio o modificador común
+                let rest = part.substring(spaceIdx + 1).trim();
+                // Extraer solo la primera palabra del tipo (ej: varchar(255) NOT NULL -> varchar(255))
+                const typeMatch = rest.match(/^([^\s]+)/);
+                const colType = typeMatch ? typeMatch[1] : 'unknown';
+
+                STATE.schema[tableName].columns.push({ name: colName, type: colType });
+
+                if (/PRIMARY KEY/i.test(part)) STATE.schema[tableName].pks.push(colName);
+            }
+        });
+    }
+
+    function splitByComma(str) {
+        const result = [];
+        let depth = 0;
+        let current = "";
+        
+        for (let i = 0; i < str.length; i++) {
+            const char = str[i];
+            if (char === '(') depth++;
+            else if (char === ')') depth--;
+            
+            if (char === ',' && depth === 0) {
+                result.push(current);
+                current = "";
+            } else {
+                current += char;
+            }
+        }
+        if (current) result.push(current);
+        return result;
+    }
+
+    function cleanName(raw) {
+        if (!raw) return "";
+        // Quita comillas, backticks, corchetes y esquemas (dbo., public.)
+        let clean = raw.replace(/[`"\[\]]/g, '').trim();
+        if (clean.includes('.')) clean = clean.split('.').pop();
+        return clean;
+    }
+
+    function finishProcessing() {
+        // Procesar FKs diferidas
+        STATE.deferredRelations.forEach(r => {
+            if (STATE.schema[r.from]) {
+                STATE.schema[r.from].fks.push({ col: r.col, refTable: r.to, refCol: r.refCol });
+            }
+        });
+
+        // Construir relaciones inversas (para vista de Hijos)
+        Object.keys(STATE.schema).forEach(tbl => STATE.reverseRelations[tbl] = []);
+        Object.keys(STATE.schema).forEach(tbl => {
+            STATE.schema[tbl].fks.forEach(fk => {
+                if (STATE.reverseRelations[fk.refTable]) {
+                    STATE.reverseRelations[fk.refTable].push({ childTable: tbl, childCol: fk.col });
+                }
+            });
+        });
+
+        // Actualizar UI
+        UI.dropOverlay.classList.add('hidden');
+        UI.searchInput.disabled = false;
+        UI.statsBadge.style.display = 'inline-block';
+        UI.statsBadge.textContent = `${Object.keys(STATE.schema).length} Tablas`;
+        
+        renderList();
+        renderPrompt();
+        renderMermaid();
+        STATE.isProcessing = false;
+        
+        if(Object.keys(STATE.schema).length === 0) {
+            alert("No se detectaron tablas. Verifica que el archivo sea un Dump SQL válido (CREATE TABLE).");
+        }
+    }
+
+    // --- RENDERIZADO ---
+
+    function renderList(filter = "") {
+        UI.tableList.innerHTML = '';
+        const tables = Object.keys(STATE.schema).sort();
+        let count = 0;
+        
+        tables.forEach(name => {
+            if (filter && !name.toLowerCase().includes(filter.toLowerCase())) return;
+            count++;
+            const t = STATE.schema[name];
+            
+            const div = document.createElement('div');
+            div.className = 'table-item';
+            div.dataset.name = name;
+            div.innerHTML = `<span>${name}</span> <span class="badge">${t.columns.length}</span>`;
+            div.onclick = () => loadExplorer(name);
+            UI.tableList.appendChild(div);
+        });
+
+        if (count === 0 && Object.keys(STATE.schema).length > 0) {
+            UI.tableList.innerHTML = '<div style="padding:20px;text-align:center;color:#64748b">No hay coincidencias</div>';
+        }
+    }
+
+    function renderPrompt() {
+        const minified = document.getElementById('minifiedCheck').checked;
+        let out = "Actúa como un DBA experto. Esquema SQL completo:\n\n";
+        
+        for (const [name, t] of Object.entries(STATE.schema)) {
+            if (minified) {
+                const cols = t.columns.map(c => `${c.name}:${c.type}`).join(',');
+                const pks = t.pks.length ? ` [PK:${t.pks.join(',')}]` : '';
+                const fks = t.fks.length ? ` [FK:${t.fks.map(f=>`${f.col}->${f.refTable}`).join(',')}]` : '';
+                out += `TBL ${name}(${cols})${pks}${fks};\n`;
+            } else {
+                out += `TABLE: ${name}\n`;
+                t.columns.forEach(c => {
+                    let tags = [];
+                    if(t.pks.includes(c.name)) tags.push("PK");
+                    const fk = t.fks.find(f => f.col === c.name);
+                    if(fk) tags.push(`FK->${fk.refTable}`);
+                    out += `- ${c.name} (${c.type}) ${tags.join(' ')}\n`;
+                });
+                out += "\n";
+            }
+        }
+        UI.promptOutput.value = out;
+    }
+
+    function renderMermaid() {
+        let m = "erDiagram\n";
+        for (const [name, t] of Object.entries(STATE.schema)) {
+            t.fks.forEach(fk => {
+                // Mermaid no soporta espacios ni caracteres raros en nombres
+                const safeFrom = name.replace(/\W/g, '_');
+                const safeTo = fk.refTable.replace(/\W/g, '_');
+                m += `  ${safeFrom} }|..|| ${safeTo} : "${fk.col}"\n`;
+            });
+        }
+        UI.mermaidOutput.value = m;
+    }
+
+    function loadExplorer(name) {
+        UI.explorerEmpty.style.display = 'none';
+        UI.explorerGrid.style.display = 'grid';
+        
+        // Highlight Sidebar
+        document.querySelectorAll('.table-item').forEach(e => e.classList.remove('active'));
+        document.querySelector(`.table-item[data-name="${name}"]`)?.classList.add('active');
+
+        const t = STATE.schema[name];
+        
+        // Render Detalle (Centro)
+        const detailEl = document.getElementById('tableDetail');
+        document.getElementById('detailTitle').textContent = `DETALLE: ${name}`;
+        let html = '';
+        
+        if (t.columns.length === 0) html = '<div style="color:#64748b;padding:10px;">Sin columnas detectadas</div>';
+        
+        t.columns.forEach(c => {
+            const isPk = t.pks.includes(c.name);
+            const fk = t.fks.find(f => f.col === c.name);
+            const idx = t.indexes.find(i => i.cols.includes(c.name));
+            
+            let tags = '';
+            let icon = '🔹';
+            if (isPk) { tags += '<span class="tag pk">PK</span>'; icon = '🔑'; }
+            if (fk) { tags += `<span class="tag fk" title="-> ${fk.refTable}">FK</span>`; icon = '🔗'; }
+            if (idx) { tags += '<span class="tag idx">IDX</span>'; }
+
+            html += `
+            <div class="field-row">
+                <div class="f-icon">${icon}</div>
+                <div class="f-name" style="${isPk?'color:var(--pk)':''}">${c.name}</div>
+                <div class="f-type">${c.type}</div>
+                <div class="f-tags">${tags}</div>
+            </div>`;
+        });
+        detailEl.innerHTML = html;
+
+        // Render Padres (Izquierda)
+        const parentsEl = document.getElementById('parentsList');
+        parentsEl.innerHTML = t.fks.length ? '' : '<div style="color:#64748b;padding:10px;">Sin dependencias</div>';
+        t.fks.forEach(fk => {
+            const div = document.createElement('div');
+            div.className = 'rel-card';
+            div.style.borderLeft = '3px solid var(--warning)';
+            div.innerHTML = `<strong>${fk.refTable}</strong><span>vía ${fk.col}</span>`;
+            div.onclick = () => loadExplorer(fk.refTable);
+            parentsEl.appendChild(div);
+        });
+
+        // Render Hijos (Derecha)
+        const childrenEl = document.getElementById('childrenList');
+        const children = STATE.reverseRelations[name] || [];
+        childrenEl.innerHTML = children.length ? '' : '<div style="color:#64748b;padding:10px;">Sin referencias</div>';
+        children.forEach(ch => {
+            const div = document.createElement('div');
+            div.className = 'rel-card';
+            div.style.borderLeft = '3px solid var(--success)';
+            div.innerHTML = `<strong>${ch.childTable}</strong><span>en ${ch.childCol}</span>`;
+            div.onclick = () => loadExplorer(ch.childTable);
+            childrenEl.appendChild(div);
+        });
+    }
+
+    // --- UTILIDADES ---
+    function filterTables(term) { renderList(term); }
+    function switchTab(id) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+        
+        // Encuentra el tab por el onclick (hack simple pero efectivo sin ids)
+        const tab = Array.from(document.querySelectorAll('.tab')).find(e => e.getAttribute('onclick').includes(id));
+        if(tab) tab.classList.add('active');
+        document.getElementById(`view-${id}`).classList.add('active');
+    }
+    function resetApp() { location.reload(); }
+    function copyToClipboard(id) {
+        document.getElementById(id).select();
+        document.execCommand('copy');
+        alert("¡Copiado!");
+    }
+    function formatBytes(bytes) {
+        if(bytes===0) return '0 B';
+        const k=1024, sizes=['B','KB','MB','GB'];
+        const i=Math.floor(Math.log(bytes)/Math.log(k));
+        return parseFloat((bytes/Math.pow(k,i)).toFixed(2))+' '+sizes[i];
+    }
+
+</script>
+</body>
+</html>

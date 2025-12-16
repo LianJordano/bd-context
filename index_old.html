@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Contexto SQL para IA</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f4f9; color: #333; padding: 20px; max-width: 800px; margin: 0 auto; }
+        h1 { text-align: center; color: #2c3e50; }
+        .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .upload-area { border: 2px dashed #3498db; padding: 30px; text-align: center; border-radius: 8px; cursor: pointer; transition: background 0.3s; margin-bottom: 20px; }
+        .upload-area:hover { background-color: #eaf6ff; }
+        input[type="file"] { display: none; }
+        label { cursor: pointer; font-weight: bold; color: #3498db; font-size: 1.1em; }
+        
+        textarea { width: 100%; height: 300px; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-family: monospace; font-size: 14px; background-color: #282c34; color: #abb2bf; resize: vertical; }
+        
+        .actions { margin-top: 10px; display: flex; justify-content: flex-end; }
+        button { background-color: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-size: 14px; font-weight: bold; }
+        button:hover { background-color: #219150; }
+        
+        .info { font-size: 0.9em; color: #666; margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>📁 SQL a Contexto IA</h1>
+        <p class="info">Sube tu archivo <strong>.sql</strong> (dump). El sistema extraerá la estructura de las tablas para que puedas pegarla en ChatGPT, Claude o DeepSeek.</p>
+
+        <div class="upload-area" id="drop-zone">
+            <input type="file" id="fileInput" accept=".sql,.txt">
+            <label for="fileInput">Haz clic para subir tu archivo SQL</label>
+            <p id="fileName" style="margin-top: 10px; font-size: 0.9em; color: #888;"></p>
+        </div>
+
+        <h3>Resultado:</h3>
+        <textarea id="output" readonly placeholder="Aquí aparecerá la estructura de tu base de datos..."></textarea>
+        
+        <div class="actions">
+            <button onclick="copiarAlPortapapeles()">📋 Copiar Contexto</button>
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const output = document.getElementById('output');
+        const fileNameDisplay = document.getElementById('fileName');
+
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            fileNameDisplay.textContent = `Archivo cargado: ${file.name}`;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const contenido = e.target.result;
+                procesarSQL(contenido);
+            };
+            reader.readAsText(file);
+        });
+
+        function procesarSQL(sqlText) {
+            // 1. Limpieza básica (quitar comentarios)
+            // Quita lineas que empiezan con -- o /* */
+            let cleanSQL = sqlText.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+
+            // 2. Expresión regular para encontrar bloques CREATE TABLE
+            // Busca: CREATE TABLE [IF NOT EXISTS] `nombre` ( ...contenido... );
+            const tableRegex = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"']?([a-zA-Z0-9_]+)[`"']?\s*\(([\s\S]*?)\);/gi;
+            
+            let match;
+            let resultadoFinal = "Aquí tienes la estructura de mi base de datos. Úsala para entender el contexto y generar consultas SQL:\n\n";
+            let tablasEncontradas = 0;
+
+            while ((match = tableRegex.exec(cleanSQL)) !== null) {
+                const tableName = match[1];
+                const tableBody = match[2];
+
+                resultadoFinal += `TABLA: ${tableName}\n`;
+                
+                // Dividir el cuerpo de la tabla por líneas o comas principales
+                // Nota: Esto es un parseo simplificado, puede fallar con definiciones muy complejas anidadas, 
+                // pero funciona para el 95% de los dumps estándar.
+                const lineas = tableBody.split(/,\s*\n/); 
+
+                lineas.forEach(linea => {
+                    linea = linea.trim();
+                    if (!linea) return;
+
+                    // Ignorar líneas que definen llaves al final (PRIMARY KEY, KEY, CONSTRAINT)
+                    // Queremos centrarnos en las columnas
+                    if (
+                        linea.toUpperCase().startsWith('PRIMARY KEY') ||
+                        linea.toUpperCase().startsWith('KEY') ||
+                        linea.toUpperCase().startsWith('UNIQUE KEY') ||
+                        linea.toUpperCase().startsWith('CONSTRAINT') ||
+                        linea.toUpperCase().startsWith('INDEX')
+                    ) {
+                        // Opcional: Si quieres incluir qué es PK, podrías parsearlo aquí
+                        return;
+                    }
+
+                    // Intentar extraer nombre columna y tipo
+                    // Regex busca: `nombre` tipo ...
+                    const colMatch = linea.match(/^[`"']?([a-zA-Z0-9_]+)[`"']?\s+([a-zA-Z0-9()]+)/);
+                    
+                    if (colMatch) {
+                        const colName = colMatch[1];
+                        const colType = colMatch[2];
+                        resultadoFinal += `- ${colName} (${colType})\n`;
+                    }
+                });
+
+                resultadoFinal += "\n----------------\n\n";
+                tablasEncontradas++;
+            }
+
+            if (tablasEncontradas === 0) {
+                output.value = "⚠️ No se encontraron sentencias 'CREATE TABLE' válidas en el archivo.";
+            } else {
+                output.value = resultadoFinal;
+            }
+        }
+
+        function copiarAlPortapapeles() {
+            output.select();
+            document.execCommand('copy');
+            alert('¡Contexto copiado al portapapeles!');
+        }
+    </script>
+</body>
+</html>
